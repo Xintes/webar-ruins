@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#101b23">
+  <title>WebAR — одноразовая привязка по изображению + 6DoF</title>
+  <link rel="stylesheet" href="./styles.css?v=3">
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+      "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+    }
+  }
+  </script>
+</head>
+<body>
+  <main class="page">
+    <header class="header">
+      <div>
+        <span class="eyebrow">WEBAR · SPATIAL TEST v3</span>
+        <h1>Фото → одна привязка → ходьба 6DoF</h1>
+      </div>
+      <a href="../6dof/">Старый тест 6DoF</a>
+    </header>
+
+    <section class="card">
+      <h2>1. Найти изображение с OpenCV</h2>
+      <p>Наведите телефон на <strong>изображение башни</strong>, с которым мы уже тренировались. При первом уверенном совпадении поиск останавливается. После этого сервер больше не вызывается.</p>
+      <div class="grid">
+        <label>Адрес OpenCV API
+          <input id="api" type="url" inputmode="url" autocomplete="off" spellcheck="false" placeholder="https://webar-ruins.onrender.com">
+        </label>
+        <label>Опорный объект
+          <select id="zone"><option value="tower">Башня (демонстрационное фото)</option></select>
+        </label>
+      </div>
+      <div class="actions">
+        <button type="button" id="start-camera">Включить камеру</button>
+        <button type="button" id="scan" class="primary" disabled>Найти изображение</button>
+        <button type="button" id="reset-scan" disabled>Новый поиск</button>
+      </div>
+      <div class="preview" id="preview" aria-label="Кадр камеры с найденным ориентиром">
+        <video id="camera" autoplay muted playsinline webkit-playsinline></video>
+        <canvas id="detection-canvas"></canvas>
+        <div class="preview-label" id="preview-label">Камера выключена</div>
+      </div>
+      <div class="status" id="cv-status" role="status" aria-live="polite">Сначала включите камеру.</div>
+      <div class="readout"><span>Запросов к OpenCV: <strong id="request-count">0</strong></span><span>Ракурс: <strong id="view-name">—</strong></span></div>
+    </section>
+
+    <section class="card">
+      <h2>2. Параметры размещения</h2>
+      <p>Расстояние <strong>задаёте вы</strong>. Мы не выдаём размер фотографии за физическое расстояние. После подтверждения координаты стены фиксируются в мире WebXR.</p>
+      <div class="fields">
+        <label>Горизонтальное расстояние до ориентира, м
+          <input id="distance" type="number" value="3" min="0.4" max="100" step="0.1">
+        </label>
+        <label>Стена вправо (+) / влево (−), м
+          <input id="offset" type="number" value="-1.5" min="-30" max="30" step="0.1">
+        </label>
+        <label>Высота камеры над полом, м
+          <input id="camera-height" type="number" value="1.5" min="0.5" max="2.5" step="0.05">
+        </label>
+        <label>Поднять стену, м
+          <input id="height" type="number" value="0" min="-5" max="10" step="0.1">
+        </label>
+        <label>Поворот стены, градусов
+          <input id="yaw" type="number" value="0" min="-180" max="180" step="5">
+        </label>
+        <label>Масштаб GLB
+          <input id="scale" type="number" value="0.3" min="0.01" max="10" step="0.05">
+        </label>
+        <label>Своя модель .glb
+          <input id="model-file" type="file" accept=".glb,model/gltf-binary">
+        </label>
+      </div>
+      <p class="small" id="model-info">Загружаем стену…</p>
+    </section>
+
+    <section class="card">
+      <h2>3. Перейти в AR и закрепить</h2>
+      <p><strong>После распознавания:</strong> не меняйте положение телефона до запуска AR. В AR наведите центральный прицел на <em>середину найденного участка изображения</em> и один раз нажмите «Закрепить по ориентиру». Затем ходите свободно.</p>
+      <p class="small">Почему один дополнительный шаг? В обычном Chrome видеопоиск OpenCV и пространственный WebXR работают в разных режимах камеры. Положение картинки между ними не переносится автоматически. Прицел в AR — однократная калибровка этого перехода.</p>
+      <button type="button" id="start-ar" class="primary wide" disabled>Запустить AR после распознавания</button>
+      <div class="status" id="support" role="status" aria-live="polite">Проверяем WebXR…</div>
+      <p class="small">Не закрывайте страницу между этапами. На Android открывайте ссылку в Chrome. При перезапуске AR-сессии пространственную привязку придётся выполнить ещё раз, но заново распознавать фото в рамках этой страницы не требуется.</p>
+    </section>
+  </main>
+
+  <div id="three-root" aria-hidden="true"></div>
+  <div id="ar-overlay" class="ar-overlay" aria-label="Привязка по ориентиру">
+    <div class="ar-top">
+      <strong>WEBAR · Фото → 6DoF</strong>
+      <span id="ar-state">Получаем положение камеры…</span>
+    </div>
+    <div class="reticle" id="reticle" aria-hidden="true"><span>+</span><small>Центр ориентира</small></div>
+    <div class="ar-bottom">
+      <div class="ar-metrics">
+        <span>Смещение от привязки: <b id="moved">0.00 м</b></span>
+        <span>До опорной точки: <b id="to-target">—</b></span>
+        <span>OpenCV: <b id="cv-idle">ВЫКЛ</b></span>
+      </div>
+      <div class="ar-controls">
+        <label>Расстояние до ориентира <output id="ar-distance-text">3.0 м</output>
+          <input id="ar-distance" type="range" min="0.4" max="100" step="0.1" value="3">
+        </label>
+        <label>Смещение стены по горизонтали <output id="ar-offset-text">−1.5 м</output>
+          <input id="ar-offset" type="range" min="-30" max="30" step="0.1" value="-1.5">
+        </label>
+      </div>
+      <div class="ar-buttons">
+        <button type="button" class="primary" id="place">Закрепить по ориентиру</button>
+        <button type="button" id="relock" disabled>Перекалибровать</button>
+        <button type="button" id="exit-ar">Выход</button>
+      </div>
+      <p id="ar-tip">Наведите прицел на центр обнаруженного изображения и один раз подтвердите.</p>
+    </div>
+  </div>
+
+  <script type="module" src="./app.js?v=3"></script>
+</body>
+</html>
