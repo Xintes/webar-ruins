@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#101b23">
+  <title>WebAR — одноразовая привязка по изображению + 6DoF</title>
+  <link rel="stylesheet" href="./styles.css?v=4">
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+      "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+    }
+  }
+  </script>
+</head>
+<body>
+  <main class="page">
+    <header class="header">
+      <div>
+        <span class="eyebrow">WEBAR · WINTER · v4</span>
+        <h1>Реальная башня → калибровка → 6DoF</h1>
+      </div>
+      <a href="../6dof/">Старый тест 6DoF</a>
+    </header>
+
+    <section class="card">
+      <h2>1. Найти изображение с OpenCV</h2>
+      <p>Наведите телефон на <strong>кирпичный фасад реальной башни</strong>. При первом уверенном совпадении поиск останавливается. После этого сервер больше не вызывается.</p>
+      <div class="grid">
+        <label>Адрес OpenCV API
+          <input id="api" type="url" inputmode="url" autocomplete="off" spellcheck="false" placeholder="https://webar-ruins.onrender.com">
+        </label>
+        <label>Опорный объект
+          <select id="zone"><option value="tower_winter_calibration">Башня · 8 зимних ракурсов</option></select>
+        </label>
+      </div>
+      <div class="actions">
+        <button type="button" id="start-camera">Включить камеру</button>
+        <button type="button" id="scan" class="primary" disabled>Найти изображение</button>
+        <button type="button" id="reset-scan" disabled>Новый поиск</button>
+      </div>
+      <div class="preview" id="preview" aria-label="Кадр камеры с найденным ориентиром">
+        <video id="camera" autoplay muted playsinline webkit-playsinline></video>
+        <canvas id="detection-canvas"></canvas>
+        <div class="preview-label" id="preview-label">Камера выключена</div>
+      </div>
+      <div class="status" id="cv-status" role="status" aria-live="polite">Сначала включите камеру.</div>
+      <div class="readout"><span>Запросов к OpenCV: <strong id="request-count">0</strong></span><span>Ракурс: <strong id="view-name">—</strong></span></div>
+    </section>
+
+    <section class="card">
+      <h2>2. Калибровка выбранного фасада</h2><img id="guide-main" hidden style="max-width:100%;max-height:220px" alt="Две верхние точки кладки A и B"><p id="profile-info" class="small">Сначала распознайте фасад.</p>
+      <p>Введите измеренное расстояние по горизонтали до A либо реальную ширину фасада A–B (если известна). A и B — верхние углы кладки одной грани, предполагается одинаковая высота.</p>
+      <div class="fields">
+        <label>Расстояние до A / начальная оценка, м
+          <input id="distance" type="number" value="10" min="1" max="150" step="0.1">
+        </label>
+        <label>Смещение края стены вдоль фасада, м
+          <input id="offset" type="number" value="0" min="-60" max="60" step="0.1">
+        </label>
+        <label>Смещение наружу от фасада, м
+          <input id="depth" type="number" value="0" min="-60" max="60" step="0.1">
+        </label>
+        <label>Высота основания относительно A, м
+          <input id="height" type="number" value="-8" min="-60" max="60" step="0.1">
+        </label>
+        <label>Поворот стены, градусов
+          <input id="yaw" type="number" value="0" min="-180" max="180" step="5">
+        </label>
+        <label>Масштаб GLB
+          <input id="scale" type="number" value="0.5" min="0.01" max="10" step="0.05">
+        </label>
+        <label>Ширина A–B, м (0 = оценить по расстоянию)<input id="baseline" type="number" value="0" min="0" max="100" step="0.1"></label>
+        <label>Своя модель .glb (тест без сохранения профиля)
+          <input id="model-file" type="file" accept=".glb,model/gltf-binary">
+        </label>
+      </div>
+      <div class="actions"><button id="export-profile" type="button">Экспорт профилей JSON</button><label>Импорт профилей <input id="import-profile" type="file" accept=".json"></label></div><p class="small" id="model-info">Загружаем стену…</p>
+    </section>
+
+    <section class="card">
+      <h2>3. Перейти в AR и закрепить</h2>
+      <p>После распознавания откройте AR. Стоя на месте, наведите прицел сначала на A (верхний левый угол кладки), нажмите «Точка A», затем на B (верхний правый угол), нажмите «Точка B». Не на края выступающей крыши. Дальше ходите свободно.</p><p class="small">Первый запуск: задайте физическое расстояние до A или ширину. После настройки стены нажмите «Сохранить профиль». В следующих сеансах достаточно снова указать A и B; ширина и положение стены берутся из профиля.</p>
+      <button type="button" id="start-ar" class="primary wide" disabled>Запустить AR после распознавания</button>
+      <div class="status" id="support" role="status" aria-live="polite">Проверяем WebXR…</div>
+      <p class="small">Сохранение в браузере действует на этом телефоне. Для других посетителей выгрузите scene-profiles.json и замените одноимённый файл в spatial-test/winter/. Не закрывайте страницу между этапами. На Android открывайте ссылку в Chrome. При перезапуске AR-сессии нужны A и B заново. Сохранённые размеры и положение модели не нужно настраивать снова.</p>
+    </section>
+  </main>
+
+  <div id="three-root" aria-hidden="true"></div>
+  <div id="ar-overlay" class="ar-overlay" aria-label="Привязка по ориентиру">
+    <div class="ar-top">
+      <strong>WEBAR · Башня</strong><img id="guide" alt="Подсказка A и B">
+      <span id="ar-state">Получаем положение камеры…</span>
+    </div>
+    <div class="reticle" id="reticle" aria-hidden="true"><span>+</span><small>Центр ориентира</small></div>
+    <div class="ar-bottom">
+      <div class="ar-metrics">
+        <span>Смещение от привязки: <b id="moved">0.00 м</b></span>
+        <span>До A: <b id="to-target">—</b></span>
+        <span>OpenCV: <b id="cv-idle">ВЫКЛ</b></span>
+      </div>
+      <div class="ar-controls" id="ar-edit" hidden>
+<label>Вдоль фасада <output id="out-offset"></output><input id="ar-offset" type="range" min="-60" max="60" step="0.1" value="0"></label>
+<label>Наружу <output id="out-depth"></output><input id="ar-depth" type="range" min="-60" max="60" step="0.1" value="0"></label>
+<label>Высота от A <output id="out-height"></output><input id="ar-height" type="range" min="-60" max="60" step="0.1" value="-8"></label>
+<label>Поворот <output id="out-yawDeg"></output><input id="ar-yawDeg" type="range" min="-180" max="180" step="1" value="0"></label>
+<label>Масштаб <output id="out-scale"></output><input id="ar-scale" type="range" min="0.01" max="10" step="0.01" value="0.5"></label>
+<input id="ar-distance" type="hidden" value="10"><output id="out-distance" hidden></output></div>
+      <div class="ar-buttons">
+        <button type="button" class="primary" id="place">Точка A</button>
+        <button type="button" id="relock" disabled>Перекалибровать</button>
+        <button type="button" id="edit-profile" disabled>Настройки</button><button type="button" id="save-profile" disabled>Сохранить</button><button type="button" id="exit-ar">Выход</button>
+      </div>
+      <p id="ar-tip">Наведите прицел на A, затем B.</p>
+    </div>
+  </div>
+
+  <script type="module" src="./app.js?v=4"></script>
+</body>
+</html>
