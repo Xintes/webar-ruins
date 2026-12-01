@@ -121,7 +121,7 @@ function rebuildOutline(){
   const mesh=new THREE.Mesh(new THREE.CylinderGeometry(radius,radius,v.length(),6),mat);
   mesh.position.copy(p).add(q).multiplyScalar(0.5);mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),v.normalize());model.add(mesh);
  }
- modelAnchor.add(model);ui.modelInfo.textContent=`Каркас ${settings.length} × ${settings.heightWall} × ${settings.thickness} м. Без сплошных поверхностей.`;
+ modelAnchor.add(model);ui.modelInfo.textContent=`Контур стены с верхними зубцами: ${settings.length} × ${settings.heightWall} × ${settings.thickness} м. Без сплошных поверхностей и без упоров.`;
 }
 function syncControls(){for(const key of Object.keys(specs)){formControls[key].value=settings[key];arControls[key].value=settings[key];$('value-'+key).textContent=settings[key];}}
 function setSetting(key,raw){const n=Number(raw);if(raw===''||!Number.isFinite(n)){syncControls();return;}const [,min,max]=specs[key];settings[key]=Math.max(min,Math.min(max,n));syncControls();if(['length','heightWall','thickness'].includes(key))rebuildOutline();if(placed&&lockedPose)placeFromLockedPose();}
